@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Rebuild probe/sl6read.dex from src/. Needs a JDK (JAVA_HOME, Homebrew openjdk,
+# or javac on PATH). Fetches Google's D8 (r8.jar) into ~/.cache/sl6-adb-reader.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+if [ -n "${JAVA_HOME:-}" ]; then bin="$JAVA_HOME/bin/"
+elif [ -x /opt/homebrew/opt/openjdk/bin/javac ]; then bin=/opt/homebrew/opt/openjdk/bin/
+else bin=""; fi
+"${bin}javac" -version >/dev/null 2>&1 || { echo "no JDK found; set JAVA_HOME" >&2; exit 1; }
+ver=8.5.35
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/sl6-adb-reader"; r8="$cache/r8-$ver.jar"
+mkdir -p "$cache"
+if [ ! -f "$r8" ]; then
+  curl -sSfL -o "$r8.part" "https://dl.google.com/android/maven2/com/android/tools/r8/$ver/r8-$ver.jar"
+  mv "$r8.part" "$r8"
+fi
+out="$(mktemp -d)"; trap 'rm -rf "$out"' EXIT
+"${bin}javac" -nowarn -Xlint:-options --release 8 -d "$out" "$here"/src/android/content/*.java "$here/src/Sl6Read.java"
+# The android.content stubs are for compiling only; the real classes are on the car.
+"${bin}java" -cp "$r8" com.android.tools.r8.D8 --min-api 29 --output "$out" "$out"/Sl6Read*.class
+cp "$out/classes.dex" "$here/sl6read.dex"
+echo "built $here/sl6read.dex"

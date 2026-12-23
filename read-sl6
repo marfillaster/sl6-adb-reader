@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Read the odometers, charging energy meter and HV battery health index from a
+# BYD Sealion 6 head unit over ADB. Read-only.
+#
+# Usage: read-sl6 [--json] [HOST[:PORT]]
+#        read-sl6 [--json] -s SERIAL
+#
+#   HOST       the car's address on Wi-Fi; port defaults to 5555 (or set SL6_HOST)
+#   -s SERIAL  a device adb already has (see `adb devices`)
+#   --json     print one JSON object instead of key=value lines
+#
+# With no host or serial it uses the only device adb has. ADB sets the adb binary.
+# Exit status: 0 all values read, 1 failed, 2 some values unavailable (car off?).
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+dex="$here/probe/sl6read.dex"; remote=/data/local/tmp/sl6read.dex
+
+die() { echo "read-sl6: $*" >&2; exit 1; }
+usage() { sed -n '2,/^set /p' "$0" | sed -n 's/^# \{0,1\}//p'; }
+# Run "$@" with a time limit in seconds (macOS has no timeout(1)).
+limit() { perl -e 'alarm shift; exec @ARGV or die "$ARGV[0]: $!\n"' "$@"; }
+
+json=0; serial=""; host=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --json) json=1 ;;
+    -s) [ $# -ge 2 ] || die "-s needs a serial"; serial="$2"; shift ;;
+    -h|--help) usage; exit 0 ;;
+    -*) die "unknown option $1 (see --help)" ;;
+    *) [ -z "$host" ] || die "only one host, please"; host="$1" ;;
+  esac
+  shift
+done
+[ -z "$serial" ] || [ -z "$host" ] || die "give a host or -s, not both"
+[ -n "$serial" ] || host="${host:-${SL6_HOST:-}}"
+
+adb="${ADB:-adb}"
+command -v "$adb" >/dev/null || die "adb not found; install Android platform-tools or set ADB"
+
+if [ -n "$host" ]; then
+  case "$host" in *:*) ;; *) host="$host:5555" ;; esac
+  # adb connect hangs on an unreachable host, so probe the port first.
+  limit 4 nc -z "${host%:*}" "${host##*:}" >/dev/null 2>&1 ||
+    die "cannot reach $host; is the car on, on this network, with wireless ADB enabled?"
+  msg="$(limit 20 "$adb" connect "$host" 2>&1)" || true
+  serial="$host"
+elif [ -z "$serial" ]; then
+  devs="$("$adb" devices | awk 'NR>1 && $2=="device" {print $1}')"
+  [ -n "$devs" ] || die "no device attached; give the car's address (see --help)"
+  [ "$(printf '%s\n' "$devs" | wc -l)" -eq 1 ] || die "more than one device attached; pick one with -s"
+  serial="$devs"
+fi
+
+state="$(limit 10 "$adb" -s "$serial" get-state 2>&1)" || true
+[ "$state" = device ] ||
+  die "$serial is not ready: ${msg:-$state}; accept 'Allow USB debugging' on the car's screen"
+
+# Copy the probe over when it is missing or differs.
+want="$(cksum < "$dex")"
+have="$(limit 10 "$adb" -s "$serial" shell "cksum < $remote" </dev/null 2>/dev/null | tr -d '\r')" || true
+[ "$want" = "$have" ] || limit 20 "$adb" -s "$serial" push "$dex" "$remote" >/dev/null ||
+  die "could not copy the probe to $serial"
+
+rc=0
+vals="$(limit 40 "$adb" -s "$serial" shell "CLASSPATH=$remote timeout 30 app_process /data/local/tmp Sl6Read" </dev/null)" || rc=$?
+vals="$(printf '%s\n' "$vals" | tr -d '\r' | grep -E '^[a-z_]+=[0-9.]+$')" || true
+[ -n "$vals" ] || [ "$rc" -ne 0 ] || die "the probe printed nothing"
+if [ -n "$vals" ]; then
+  if [ "$json" = 1 ]; then
+    printf '%s\n' "$vals" | awk -F= '{printf "%s\"%s\": %s", (NR>1 ? ", " : "{"), $1, $2} END {print "}"}'
+  else
+    printf '%s\n' "$vals"
+  fi
+fi
+case "$rc" in 0|2) exit "$rc" ;; *) die "the probe failed (status $rc)" ;; esac
