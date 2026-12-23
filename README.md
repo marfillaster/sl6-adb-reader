@@ -1,7 +1,7 @@
 # sl6-adb-reader
 
-Reads the odometers, the charging energy meter and the HV battery health index
-from a BYD Sealion 6 PHEV over ADB. It only calls getters; it changes no car setting.
+Reads the odometers, the charging energy meter, the fuel counter and the HV
+battery health index from a BYD Sealion 6 PHEV over ADB. It only calls getters; it changes no car setting.
 
 ```
 $ ./read-sl6 192.168.1.50
@@ -9,6 +9,7 @@ hev_odo_km=12345
 ev_odo_km=23456
 total_odo_km=35801.4
 plug_meter_kwh=3000.5
+fuel_used_l=650.2
 hv_soh_index=97
 ```
 
@@ -22,6 +23,7 @@ hv_soh_index=97
 | `ev_odo_km` | Distance driven in EV mode |
 | `total_odo_km` | Total odometer; HEV + EV matches it to within 1 km |
 | `plug_meter_kwh` | Energy charged from outside the car: "External Charging Capacity" in Settings > Energy. The subtotal reset on that screen zeroes it |
+| `fuel_used_l` | Fuel used, in liters: "Total Fuel Consumption" in Settings > Energy. The same reset zeroes it |
 | `hv_soh_index` | The battery management system's health index, 0 to 100 |
 
 `hv_soh_index` is the feature BYD names `STATISTIC_BATTERY_HEALTHY_INDEX`. It is

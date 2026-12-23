@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Read the odometers, charging energy meter and HV battery health index from a
-# BYD Sealion 6 head unit over ADB. Read-only.
+# Read the odometers, charging energy meter, fuel counter and HV battery health
+# index from a BYD Sealion 6 head unit over ADB. Read-only.
 #
 # Usage: read-sl6 [--json] [HOST[:PORT]]
 #        read-sl6 [--json] -s SERIAL

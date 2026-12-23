@@ -3,7 +3,7 @@ import android.content.ContextWrapper;
 import java.util.Locale;
 
 /**
- * Prints the odometers, external charging meter and HV battery health index of a
+ * Prints the odometers, external charging meter, fuel counter and HV battery health index of a
  * BYD Sealion 6 head unit. Calls only getters. Runs as the adb shell user through
  * app_process; see ../../read-sl6.
  *
@@ -65,12 +65,14 @@ public class Sl6Read {
       double ev = get(stat, "getEVMileageValue");
       double total = feature(mgr, STATISTIC_TOTAL_MILEAGE) / 10.0;
       double plug = get(inst, "getExternalChargingPower");
+      double fuel = get(stat, "getTotalFuelConValue");
       double soh = feature(mgr, STATISTIC_BATTERY_HEALTHY_INDEX);
 
       put("hev_odo_km", hev, 1e7, "%.0f");
       put("ev_odo_km", ev, 1e7, "%.0f");
       put("total_odo_km", total, 1e7, "%.1f");
       put("plug_meter_kwh", plug, 1e7, "%.1f");
+      put("fuel_used_l", fuel, 1e7, "%.1f");
       put("hv_soh_index", soh, 100, "%.0f");
       if (rc == 0 && Math.abs(hev + ev - Math.floor(total)) > 1) {
         System.err.println("WARNING: hev + ev (" + (hev + ev) + ") != total (" + total + ")");
